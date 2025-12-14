@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ЛР5: Дані користувача</title>
+    <style>
+        body { font-family: sans-serif; max-width: 600px; margin: 20px auto; padding: 20px; background-color: #f4f4f9; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        input, textarea { width: 100%; padding: 8px; margin: 5px 0 15px; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box;}
+        button { background: #28a745; color: white; border: none; padding: 10px 15px; cursor: pointer; border-radius: 4px; }
+        button.logout { background: #dc3545; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+    <h1>📝 Робота з даними</h1>
+
+    <div class="card" id="formBlock">
+        <h2>Введіть дані</h2>
+        <form id="dataForm">
+            <label>Ім'я:</label>
+            <input type="text" name="name" required minlength="2">
+            
+            <label>Email:</label>
+            <input type="email" name="email" required>
+
+            <label>Вік:</label>
+            <input type="number" name="age" required min="1" max="120">
+
+            <label>Коментар:</label>
+            <textarea name="comment" rows="3" required></textarea>
+
+            <button type="submit">Зберегти</button>
+        </form>
+    </div>
+
+    <div class="card hidden" id="resultBlock">
+        <h2>🔐 Дані з Сервера (Session)</h2>
+        <pre id="serverData">...</pre>
+        
+        <h2>💾 Дані з Браузера (LocalStorage)</h2>
+        <pre id="localData">...</pre>
+        
+        <button class="logout" onclick="logout()">Вийти (Очистити все)</button>
+    </div>
+
+    <script>
+        const form = document.getElementById('dataForm');
+        const formBlock = document.getElementById('formBlock');
+        const resultBlock = document.getElementById('resultBlock');
+
+        // 1. При завантаженні перевіряємо, чи є збережені дані
+        window.onload = async () => {
+            checkSession();
+            showLocalData();
+        };
+
+        // 2. Обробка відправки форми
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            // Збираємо дані з форми
+            const formData = new FormData(e.target);
+            const data = Object.fromEntries(formData.entries());
+
+            // А. Зберігаємо в LocalStorage (браузер)
+            localStorage.setItem('user_draft', JSON.stringify(data));
+
+            // Б. Відправляємо на Сервер
+            try {
+                const res = await fetch('/api/submit', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                
+                const result = await res.json();
+                
+                if (res.ok) {
+                    alert(result.message);
+                    checkSession(); // Оновити відображення
+                } else {
+                    alert('Помилка: ' + result.message);
+                }
+            } catch (err) {
+                console.error(err);
+                alert('Помилка з\'єднання');
+            }
+        });
+
+        // 3. Функція перевірки сесії на сервері
+        async function checkSession() {
+            const res = await fetch('/api/user');
+            const data = await res.json();
+
+            if (data.authorized) {
+                formBlock.classList.add('hidden'); // Ховаємо форму
+                resultBlock.classList.remove('hidden'); // Показуємо результат
+                document.getElementById('serverData').textContent = JSON.stringify(data.user, null, 2);
+            } else {
+                formBlock.classList.remove('hidden');
+                resultBlock.classList.add('hidden');
+            }
+        }
+
+        // 4. Показати дані з LocalStorage
+        function showLocalData() {
+            const local = localStorage.getItem('user_draft');
+            document.getElementById('localData').textContent = local ? 
+                JSON.stringify(JSON.parse(local), null, 2) : "Немає даних";
+        }
+
+        // 5. Вихід
+        async function logout() {
+            await fetch('/api/logout', { method: 'POST' });
+            localStorage.removeItem('user_draft');
+            location.reload();
+        }
+    </script>
+</body>
+</html>
